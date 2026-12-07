@@ -60,6 +60,7 @@ class AddOnController extends Controller
             'price' => [$addOn ? 'sometimes' : 'required', 'integer', 'min:0'],
             // One-time fee when the customer asks for the add-on to be installed; null / 0 = not offered.
             'installation_price' => ['nullable', 'integer', 'min:0'],
+            'monthly_subscription_price' => ['nullable', 'integer', 'min:1'],
             'icon' => ['nullable', 'string', 'max:40'],
             'description' => ['nullable', 'string', 'max:1000'],
             'features' => ['nullable', 'array'],

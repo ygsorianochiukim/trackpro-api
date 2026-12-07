@@ -25,9 +25,11 @@ use App\Http\Controllers\Api\Admin\SubscriptionPlanController as AdminSubscripti
 use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\CustomerPasswordController;
+use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ReviewPhotoController;
 use App\Http\Controllers\Api\SubscriptionPlanController;
 use Illuminate\Support\Facades\Route;
 
@@ -40,6 +42,8 @@ use Illuminate\Support\Facades\Route;
 // Catalog
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product:slug}', [ProductController::class, 'show']);
+Route::get('/review-photos', [ReviewPhotoController::class, 'index']);
+Route::post('/inquiries', [InquiryController::class, 'store'])->middleware('throttle:5,1');
 
 // Optional add-ons (homepage "Optional Add-ons" section)
 Route::get('/add-ons', [AddOnController::class, 'index']);
@@ -122,6 +126,8 @@ Route::prefix('admin')->group(function () {
 
         // Photos / short video clips for products and add-ons
         Route::post('/media', [AdminMediaController::class, 'store']);
+        Route::put('/review-photos/{review}', [ReviewPhotoController::class, 'update'])
+            ->where('review', '[a-z0-9-]{1,60}');
 
         Route::get('/add-ons', [AdminAddOnController::class, 'index']);
         Route::post('/add-ons', [AdminAddOnController::class, 'store']);

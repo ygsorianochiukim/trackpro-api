@@ -53,6 +53,9 @@ class HardwareOptions
         if ($product->hardware_options) {
             return $product->hardware_options;
         }
+        if ($product->use_default_hardware_options === false) {
+            return [];
+        }
 
         return array_map(
             fn ($o) => [

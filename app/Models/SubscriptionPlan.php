@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'slug', 'name', 'description', 'fleet_size', 'price', 'billing_period',
+    'slug', 'name', 'description', 'fleet_size', 'price', 'billing_period', 'yearly_discount',
     'features', 'recommended_for', 'comparison',
     'is_popular', 'sort_order', 'is_default', 'is_active',
 ])]
@@ -17,6 +17,7 @@ class SubscriptionPlan extends Model
     {
         return [
             'price' => 'integer',
+            'yearly_discount' => 'integer',
             'features' => 'array',
             'recommended_for' => 'array',
             'comparison' => 'array',
@@ -30,6 +31,11 @@ class SubscriptionPlan extends Model
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);
+    }
+
+    public function yearlyPrice(): int
+    {
+        return (int) round($this->price * 12 * (100 - $this->yearly_discount) / 100);
     }
 
     /** The plan used when provisioning a subscription from a paid order. */

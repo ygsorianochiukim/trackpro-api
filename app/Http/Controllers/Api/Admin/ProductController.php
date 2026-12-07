@@ -17,7 +17,7 @@ class ProductController extends Controller
     /** GET /api/admin/products — paginated (10/page, incl. inactive). */
     public function index(): JsonResponse
     {
-        $p = Product::orderBy('id')->paginate(10);
+        $p = Product::withSum('paidOrderItems as units_sold', 'qty')->orderBy('id')->paginate(10);
 
         return response()->json([
             'data' => $p->items(),
@@ -160,6 +160,8 @@ class ProductController extends Controller
     {
         return [
             'hardware_options' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'use_default_hardware_options' => ['sometimes', 'boolean'],
+            'promo_percent' => ['sometimes', 'required', 'integer', 'between:0,100'],
             'hardware_options.*.name' => ['nullable', 'string', 'max:120'],
             'hardware_options.*.price' => ['nullable', 'integer', 'min:0'],
             'hardware_options.*.image' => Media::pathRule(),
@@ -168,6 +170,8 @@ class ProductController extends Controller
             'offers_bandwidth' => ['sometimes', 'nullable', 'boolean'],
             'bandwidth_options' => ['sometimes', 'nullable', 'array', 'max:10'],
             'bandwidth_options.*.name' => ['nullable', 'string', 'max:120'],
+            'bandwidth_options.*.slug' => ['nullable', 'string', 'max:60'],
+            'bandwidth_options.*.category' => ['nullable', 'string', 'max:80'],
             'bandwidth_options.*.description' => ['nullable', 'string', 'max:255'],
             'bandwidth_options.*.price' => ['nullable', 'integer', 'min:0'],
             'requires_plan' => ['sometimes', 'boolean'],

@@ -72,6 +72,29 @@ class R2MediaTest extends TestCase
         $this->artisan('media:sync --dry-run')->expectsOutputToContain('0 copied, 2 already there')->assertSuccessful();
     }
 
+    public function test_product_icon_upload_is_saved_and_exposed_in_the_catalog(): void
+    {
+        $icon = $this->withToken($this->token)
+            ->post('/api/admin/media', ['file' => UploadedFile::fake()->create('icon.png', 1, 'image/png')], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'image')
+            ->json('data');
+
+        $product = $this->withToken($this->token)->postJson('/api/admin/products', [
+            'name' => 'Icon Test Unit', 'model' => 'GPS Tracker', 'category' => 'Vehicle',
+            'tagline' => 'Tracker', 'price' => 3000, 'subscription' => 300, 'stock' => 5,
+            'is_active' => true, 'featured' => false, 'icon' => $icon['path'],
+        ])->assertCreated()->assertJsonPath('data.icon_url', $icon['url'])->json('data');
+
+        Storage::disk('r2')->assertExists($icon['path']);
+        $this->assertDatabaseHas('products', ['id' => $product['id'], 'icon' => $icon['path']]);
+        $this->getJson('/api/products/'.$product['slug'])
+            ->assertOk()->assertJsonPath('data.icon_url', $icon['url']);
+
+        $this->withToken($this->token)->patchJson('/api/admin/products/'.$product['id'], ['icon' => 'shield'])
+            ->assertOk()->assertJsonPath('data.icon', 'shield')->assertJsonPath('data.icon_url', null);
+    }
+
     public function test_media_sync_refuses_same_disk(): void
     {
         $this->artisan('media:sync --to=public')->assertFailed();

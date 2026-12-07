@@ -135,6 +135,13 @@ class InvoiceController extends Controller
                     'qty' => $i->qty,
                     'unit_price' => $addOn['price'] + ($installation ?? 0),
                 ];
+                if (!empty($addOn['monthly_subscription_price'])) {
+                    $lines[] = [
+                        'description' => "{$addOn['name']} subscription (first month)",
+                        'qty' => $i->qty,
+                        'unit_price' => $addOn['monthly_subscription_price'],
+                    ];
+                }
             }
             if ($plan) {
                 $period = $plan['billing_period'] === 'yearly' ? 'first year' : 'first month';

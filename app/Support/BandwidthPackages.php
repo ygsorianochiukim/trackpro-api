@@ -55,17 +55,18 @@ class BandwidthPackages
             if ($name === '') {
                 continue;
             }
-            $slug = Str::slug($name) ?: 'package';
+            $slug = Str::limit(Str::slug(($row['slug'] ?? null) ?: $name), 50, '') ?: 'package';
             for ($base = $slug, $i = 2; in_array($slug, $taken, true); $i++) {
                 $slug = "{$base}-{$i}";
             }
             $taken[] = $slug;
+            $category = trim((string) ($row['category'] ?? ''));
             $out[] = [
                 'slug' => $slug,
                 'name' => $name,
                 'description' => trim((string) ($row['description'] ?? '')),
                 'price' => (int) ($row['price'] ?? 0),
-            ];
+            ] + ($category !== '' ? ['category' => $category] : []);
         }
 
         return $out;
@@ -78,6 +79,7 @@ class BandwidthPackages
             'packages' => ['present', 'array', 'max:20'],
             'packages.*.slug' => ['nullable', 'string', 'max:60'],
             'packages.*.name' => ['required', 'string', 'max:120'],
+            'packages.*.category' => ['nullable', 'string', 'max:80'],
             'packages.*.description' => ['nullable', 'string', 'max:255'],
             'packages.*.price' => ['required', 'integer', 'min:0'],
             'packages.*.is_active' => ['required', 'boolean'],
@@ -85,7 +87,7 @@ class BandwidthPackages
 
         $taken = [];
         $packages = array_map(function ($p) use (&$taken) {
-            $slug = Str::slug(($p['slug'] ?? null) ?: $p['name']) ?: 'package';
+            $slug = Str::limit(Str::slug(($p['slug'] ?? null) ?: $p['name']), 50, '') ?: 'package';
             for ($base = $slug, $i = 2; in_array($slug, $taken, true); $i++) {
                 $slug = "{$base}-{$i}";
             }
@@ -94,6 +96,7 @@ class BandwidthPackages
             return [
                 'slug' => $slug,
                 'name' => trim($p['name']),
+                'category' => trim($p['category'] ?? ''),
                 'description' => trim($p['description'] ?? ''),
                 'price' => (int) $p['price'],
                 'is_active' => (bool) $p['is_active'],

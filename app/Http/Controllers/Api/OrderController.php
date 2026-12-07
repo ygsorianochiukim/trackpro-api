@@ -56,6 +56,7 @@ class OrderController extends Controller
             'items.*.options.add_ons_installation.*' => ['string', 'max:255'],
             'items.*.options.bandwidth' => ['nullable', 'string', 'max:60'],
             'items.*.options.plan' => ['nullable', 'string', 'max:255'],
+            'items.*.options.billing_period' => ['nullable', 'in:monthly,yearly'],
             'customer.name' => ['required', 'string', 'max:120'],
             'customer.email' => ['required', 'email', 'max:120'],
             'customer.phone' => ['required', 'string', 'max:32'],

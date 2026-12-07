@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'reference', 'customer_id', 'subscription_plan_id', 'order_id',
     'plan_name', 'billing_period', 'quantity', 'unit_price', 'price',
-    'status', 'starts_at', 'renews_at', 'auto_renew',
+    'status', 'starts_at', 'renews_at', 'auto_renew', 'annual_checkout',
     'last_paid_at', 'cancelled_at', 'notes',
 ])]
 class Subscription extends Model
@@ -26,6 +26,7 @@ class Subscription extends Model
             'unit_price' => 'integer',
             'price' => 'integer',
             'auto_renew' => 'boolean',
+            'annual_checkout' => 'boolean',
             'starts_at' => 'date',
             'renews_at' => 'date',
             'last_paid_at' => 'datetime',

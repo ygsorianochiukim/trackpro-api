@@ -14,6 +14,7 @@ class ProductController extends Controller
     public function index(): JsonResponse
     {
         $products = Product::query()
+            ->withSum('paidOrderItems as units_sold', 'qty')
             ->where('is_active', true)
             ->orderByDesc('featured')
             ->orderBy('id')
@@ -27,6 +28,7 @@ class ProductController extends Controller
     public function show(Product $product): JsonResponse
     {
         abort_unless($product->is_active, 404);
+        $product->loadSum('paidOrderItems as units_sold', 'qty');
         self::withCartDefaults($product);
 
         return response()->json(['data' => $product]);

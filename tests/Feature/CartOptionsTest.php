@@ -126,6 +126,48 @@ class CartOptionsTest extends TestCase
         ]])->assertCreated()->assertJsonPath('order.plan_total', 6000 + 199 * 12);
     }
 
+    public function test_promoted_hardware_and_yearly_platform_checkout_keep_satellite_billing_separate(): void
+    {
+        $this->dashcam->update(['promo_percent' => 10, 'add_on_slugs' => ['satellite-module']]);
+        SubscriptionPlan::where('slug', 'test-standard')->update(['yearly_discount' => 15]);
+        AddOn::updateOrCreate(
+            ['slug' => 'satellite-module'],
+            ['name' => 'Satellite Module', 'price' => 800, 'monthly_subscription_price' => 120],
+        );
+        $token = $this->customerToken();
+        $annualPrice = 6110;
+        $annualWithBandwidth = $annualPrice + 199 * 12;
+        $reference = $this->withToken($token)->postJson('/api/orders', [
+            'items' => [
+                ['slug' => 'v7-pro', 'qty' => 2, 'options' => [
+                    'hardware' => 'Device only', 'plan' => 'test-standard', 'billing_period' => 'yearly',
+                    'bandwidth' => '5gb', 'add_ons' => ['satellite-module'],
+                ]],
+                ['slug' => 'v7-pro', 'qty' => 1, 'options' => ['hardware' => 'Device only', 'plan' => 'test-standard']],
+            ],
+            'customer' => ['name' => 'Ana', 'email' => 'ana@example.com', 'phone' => '0917', 'address' => 'Makati'],
+        ])->assertCreated()
+            ->assertJsonPath('order.hardware_subtotal', (4500 + 800) * 2 + 4500)
+            ->assertJsonPath('order.plan_total', ($annualWithBandwidth + 120) * 2 + 599)
+            ->assertJsonPath('order.items.0.options.plan.price', $annualPrice)
+            ->json('order.reference');
+
+        $this->getJson('/api/products/v7-pro')->assertOk()->assertJsonPath('data.units_sold', 0);
+        $this->withToken($token)->postJson("/api/orders/{$reference}/pay")->assertOk();
+        $this->withToken($token)->postJson("/api/orders/{$reference}/pay")->assertOk();
+        $this->getJson('/api/products/v7-pro')->assertOk()->assertJsonPath('data.units_sold', 3);
+
+        $order = Order::where('reference', $reference)->firstOrFail();
+        $subscriptions = $order->subscriptions()->orderBy('id')->get();
+        $this->assertCount(3, $subscriptions);
+        $this->assertSame(['yearly', 'monthly', 'monthly'], $subscriptions->pluck('billing_period')->all());
+        $this->assertSame([$annualWithBandwidth, 599, 120], $subscriptions->pluck('unit_price')->all());
+        $this->assertSame('Satellite Module Subscription', $subscriptions[2]->plan_name);
+        $this->assertSame(2, $subscriptions[2]->quantity);
+        $this->assertSame(now()->addYearNoOverflow()->toDateString(), $subscriptions[0]->renews_at->toDateString());
+        $this->assertSame(now()->addMonthNoOverflow()->toDateString(), $subscriptions[2]->renews_at->toDateString());
+    }
+
     public function test_required_choices_and_offered_add_ons_are_enforced(): void
     {
         $this->order([['slug' => 'v7-pro', 'qty' => 1, 'options' => ['plan' => 'test-standard']]])
@@ -207,6 +249,9 @@ class CartOptionsTest extends TestCase
         // A product's own list wins over the defaults.
         $this->dashcam->update(['hardware_options' => [['name' => 'Kit', 'price' => 7000]]]);
         $this->getJson('/api/products/v7-pro')->assertJsonPath('data.hardware_options.0.name', 'Kit')->assertJsonPath('data.hardware_options.0.price', 7000);
+
+        $this->dashcam->update(['hardware_options' => [], 'use_default_hardware_options' => false]);
+        $this->getJson('/api/products/v7-pro')->assertJsonPath('data.hardware_options', []);
     }
 
     public function test_product_bandwidth_options_replace_the_defaults(): void
@@ -218,15 +263,16 @@ class CartOptionsTest extends TestCase
 
         $this->withToken($admin)->patchJson("/api/admin/products/{$this->dashcam->id}", [
             'bandwidth_options' => [
-                ['name' => '20 GB / month', 'description' => 'Heavy video', 'price' => 499],
+                ['name' => '20 GB / month', 'category' => 'Live video', 'description' => 'Heavy video', 'price' => 499],
                 ['name' => '', 'price' => 1],
             ],
         ])->assertOk()->assertJsonPath('data.bandwidth_options', [
-            ['slug' => '20-gb-month', 'name' => '20 GB / month', 'description' => 'Heavy video', 'price' => 499],
+            ['slug' => '20-gb-month', 'name' => '20 GB / month', 'description' => 'Heavy video', 'price' => 499, 'category' => 'Live video'],
         ]);
         $this->app['auth']->forgetGuards();
 
-        $this->getJson('/api/products/v7-pro')->assertJsonCount(1, 'data.bandwidth_options');
+        $this->getJson('/api/products/v7-pro')->assertJsonCount(1, 'data.bandwidth_options')
+            ->assertJsonPath('data.bandwidth_options.0.category', 'Live video');
 
         $this->order([['slug' => 'v7-pro', 'qty' => 1, 'options' => ['hardware' => 'Device only', 'plan' => 'test-standard', 'bandwidth' => '20-gb-month']]])
             ->assertCreated()

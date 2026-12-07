@@ -15,6 +15,7 @@ return [
     */
 
     'default' => env('MAIL_MAILER', 'log'),
+    'inquiry_to' => env('MAIL_INQUIRY_TO', 'trackproph@gmail.com'),
 
     /*
     |--------------------------------------------------------------------------

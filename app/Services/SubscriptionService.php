@@ -38,21 +38,29 @@ class SubscriptionService
      */
     public function provisionForOrder(Order $order): ?Subscription
     {
-        if ($existing = $order->subscriptions()->first()) {
-            return $existing;
-        }
         if (!$order->customer_id) {
-            return null; // guest order — nothing to attach a subscription to
+            return null;
         }
 
-        $order->loadMissing('items');
+        return DB::transaction(function () use ($order) {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if ($existing = $order->subscriptions()->first()) {
+                return $existing;
+            }
 
-        // Platform subscriptions the customer picked in the cart — first period paid with the order.
-        $chosen = $order->items->filter(fn ($item) => !empty($item->options['plan']));
-        if ($chosen->isNotEmpty()) {
-            return $this->provisionChosenPlans($order, $chosen);
-        }
+            $order->load('items');
+            $chosen = $order->items->filter(fn ($item) => !empty($item->options['plan']));
+            $platform = $chosen->isNotEmpty()
+                ? $this->provisionChosenPlans($order, $chosen)
+                : $this->provisionLegacyPlan($order);
+            $firstAddOn = $this->provisionAddOnSubscriptions($order);
 
+            return $platform ?? $firstAddOn;
+        });
+    }
+
+    private function provisionLegacyPlan(Order $order): ?Subscription
+    {
         $quantity = max(1, (int) $order->items->sum('qty'));
 
         // The catalog stores a MONTHLY fee per device; subscriptions bill yearly.
@@ -122,7 +130,10 @@ class SubscriptionService
     {
         $start = ($order->paid_at ?? now())->copy()->startOfDay();
 
-        $groups = $items->groupBy(fn ($item) => $item->options['plan']['slug'] . '|' . ($item->options['bandwidth']['slug'] ?? ''));
+        $groups = $items->groupBy(fn ($item) => json_encode([
+            $item->options['plan'],
+            $item->options['bandwidth'] ?? null,
+        ]));
 
         $subscriptions = $groups->map(function ($group) use ($order, $start) {
             $options = $group->first()->options;
@@ -138,6 +149,7 @@ class SubscriptionService
                 'order_id' => $order->id,
                 'plan_name' => $bandwidth ? "{$plan['name']} + {$bandwidth['name']}" : $plan['name'],
                 'billing_period' => $plan['billing_period'],
+                'annual_checkout' => $plan['annual_checkout'] ?? false,
                 'quantity' => $quantity,
                 'unit_price' => $unit,
                 'price' => $unit * $quantity,
@@ -151,6 +163,38 @@ class SubscriptionService
         });
 
         return $subscriptions->first();
+    }
+
+    private function provisionAddOnSubscriptions(Order $order): ?Subscription
+    {
+        $start = ($order->paid_at ?? now())->copy()->startOfDay();
+        $services = $order->items->flatMap(fn ($item) => collect($item->options['add_ons'] ?? [])
+            ->filter(fn (array $addOn) => !empty($addOn['monthly_subscription_price']))
+            ->map(fn (array $addOn) => $addOn + ['qty' => $item->qty]))
+            ->groupBy(fn (array $addOn) => $addOn['slug'].'|'.$addOn['monthly_subscription_price']);
+
+        return $services->map(function ($group) use ($order, $start) {
+            $addOn = $group->first();
+            $unit = $addOn['monthly_subscription_price'];
+            $quantity = (int) $group->sum('qty');
+
+            return Subscription::create([
+                'reference' => Subscription::nextReference(),
+                'customer_id' => $order->customer_id,
+                'order_id' => $order->id,
+                'plan_name' => "{$addOn['name']} Subscription",
+                'billing_period' => 'monthly',
+                'quantity' => $quantity,
+                'unit_price' => $unit,
+                'price' => $unit * $quantity,
+                'status' => 'active',
+                'starts_at' => $start->toDateString(),
+                'renews_at' => $this->addPeriod($start, 'monthly')->toDateString(),
+                'auto_renew' => true,
+                'last_paid_at' => $start,
+                'notes' => "First month paid with order {$order->reference}.",
+            ]);
+        })->first();
     }
 
     /** Customer-initiated signup to a published plan. Bills period one up front. */

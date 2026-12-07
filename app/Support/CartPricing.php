@@ -15,7 +15,7 @@ use App\Models\SubscriptionPlan;
 class CartPricing
 {
     /**
-     * @param  array{hardware?: ?string, add_ons?: ?array, add_ons_installation?: ?array, bandwidth?: ?string, plan?: ?string}  $picked
+     * @param  array{hardware?: ?string, add_ons?: ?array, add_ons_installation?: ?array, bandwidth?: ?string, plan?: ?string, billing_period?: ?string}  $picked
      * @return array{unit_price: int, unit_subscription: int, line_total: int, plan_total: int, options: ?array}
      */
     public static function line(Product $product, array $picked, int $qty): array
@@ -27,12 +27,18 @@ class CartPricing
         $unit = $product->price;
         $choices = HardwareOptions::for($product);
         if ($choices) {
-            $hardware = collect($choices)->firstWhere('name', $picked['hardware'] ?? null);
+            $hardware = !isset($picked['hardware']) && count($choices) === 1
+                ? $choices[0]
+                : collect($choices)->firstWhere('name', $picked['hardware'] ?? null);
             if (!$hardware) {
                 abort(422, "Choose a hardware option for {$name}.");
             }
             $hardware = ['name' => $hardware['name'], 'price' => (int) $hardware['price']];
             $unit = $hardware['price'];
+        }
+        $unit = (int) round($unit * (100 - $product->promo_percent) / 100);
+        if ($hardware) {
+            $hardware['price'] = $unit;
         }
 
         // Add-ons — one-time, only those offered with this product. Each adds its
@@ -58,6 +64,7 @@ class CartPricing
                     'name' => $addOn->name,
                     'price' => $addOn->price,
                     'installation' => $installation,
+                    'monthly_subscription_price' => $addOn->monthly_subscription_price,
                 ];
                 $unit += $addOn->price + ($installation ?? 0);
             }
@@ -70,11 +77,17 @@ class CartPricing
             if (!$model) {
                 abort(422, "Choose a platform subscription for {$name}.");
             }
+            $period = $picked['billing_period'] ?? $model->billing_period;
+            if ($period === 'monthly' && $model->billing_period !== 'monthly') {
+                abort(422, "That billing period is no longer available for {$name}.");
+            }
+            $annualCheckout = $period === 'yearly' && $model->billing_period === 'monthly';
             $plan = [
                 'slug' => $model->slug,
                 'name' => $model->name,
-                'price' => $model->price,
-                'billing_period' => $model->billing_period,
+                'price' => $annualCheckout ? $model->yearlyPrice() : $model->price,
+                'billing_period' => $period,
+                'annual_checkout' => $annualCheckout,
             ];
         }
 
@@ -102,7 +115,7 @@ class CartPricing
             // A chosen plan replaces the product's legacy built-in monthly fee.
             'unit_subscription' => $plan ? 0 : $product->subscription,
             'line_total' => $unit * $qty,
-            'plan_total' => $planUnit * $qty,
+            'plan_total' => ($planUnit + array_sum(array_column($addOns, 'monthly_subscription_price'))) * $qty,
             'options' => $chosen ? [
                 'hardware' => $hardware,
                 'add_ons' => $addOns,

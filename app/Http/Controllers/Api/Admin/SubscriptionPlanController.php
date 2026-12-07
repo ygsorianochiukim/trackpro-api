@@ -104,6 +104,7 @@ class SubscriptionPlanController extends Controller
         $count = 0;
 
         $plan->subscriptions()
+            ->where('annual_checkout', false)
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->each(function (Subscription $subscription) use ($plan, &$count) {
                 $subscription->update([
@@ -148,6 +149,7 @@ class SubscriptionPlanController extends Controller
             'fleet_size' => ['nullable', 'string', 'max:60'],
             'price' => [$plan ? 'sometimes' : 'required', 'integer', 'min:0'],
             'billing_period' => ['nullable', Rule::in(['yearly', 'monthly'])],
+            'yearly_discount' => ['sometimes', 'required', 'integer', 'between:0,100'],
             'features' => ['nullable', 'array'],
             'features.*' => ['nullable', 'string', 'max:160'],
             'recommended_for' => ['nullable', 'array'],
